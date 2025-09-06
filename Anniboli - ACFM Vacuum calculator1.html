@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Anniboli - ACFM Calculator — Pressure & Vacuum</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #121a2b;
+      --muted: #93a1b1;
+      --text: #e7edf6;
+      --accent: #5cc8ff;
+      --good: #71f0a8;
+      --warn: #ffcb77;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Segoe UI Emoji; background: radial-gradient(1200px 800px at 10% 10%, #111a2c 0, #0b1220 60%); color: var(--text); }
+    .wrap { max-width: 1100px; margin: 40px auto; padding: 0 20px; }
+    header h1 { font-size: clamp(22px, 2.6vw, 34px); margin: 0 0 6px; letter-spacing: .3px; }
+    header p { margin: 0; color: var(--muted); }
+
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; margin-top: 22px; }
+    .card { grid-column: span 12; background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .card h2 { margin: 0 0 12px; font-size: 18px; letter-spacing: .2px; }
+
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input, select { width: 100%; padding: 10px 12px; background: #0e1729; color: var(--text); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; outline: none; }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(92,200,255,.15); }
+    .row { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+    .col-3 { grid-column: span 3; }
+    .col-4 { grid-column: span 4; }
+    .col-6 { grid-column: span 6; }
+    .col-8 { grid-column: span 8; }
+    .col-12 { grid-column: span 12; }
+
+    .mode { display: flex; gap: 10px; margin-bottom: 10px; }
+    .mode button { flex: 1; padding: 10px 12px; background: #0f1a2e; border: 1px solid rgba(255,255,255,.12); color: var(--text); border-radius: 10px; cursor: pointer; }
+    .mode button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+    .help { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .result { font-size: clamp(18px, 2.2vw, 26px); margin: 6px 0 0; font-weight: 700; color: var(--good); }
+    .sub { color: var(--muted); font-size: 12px; }
+    .muted { color: var(--muted); }
+    .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: #0e1729; font-size: 12px; color: var(--muted); margin-right: 6px; }
+    footer { margin: 24px 0 40px; color: var(--muted); font-size: 12px; }
+
+    @media (max-width: 880px) {
+      .col-3, .col-4, .col-6, .col-8 { grid-column: span 12; }
+      .row { grid-template-columns: repeat(12, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Anniboli - ACFM Calculator — Vacuum & Pressure</h1>
+      <p>Compute <strong>ACFM</strong> from a target <strong>SCFM</strong> at your actual conditions. Supports either a <em>vacuum</em> setpoint (below ambient) or a <em>pressure</em> setpoint (above ambient), with optional altitude, temperature, and humidity corrections.</p>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <div class="mode" role="tablist" aria-label="Calculation mode">
+          <button id="modeVac" class="active" aria-selected="true">Vacuum Mode</button>
+          <button id="modePress" aria-selected="false">Pressure Mode</button>
+        </div>
+
+        <div class="row" style="margin-top:8px;">
+          <div class="col-4">
+            <label for="scfm">Target Flow — SCFM</label>
+            <input id="scfm" type="number" step="0.01" value="132" />
+          </div>
+          <div class="col-4">
+            <label for="tempF">Actual Temperature — °F</label>
+            <input id="tempF" type="number" step="0.1" value="75" />
+          </div>
+          <div class="col-4">
+            <label for="elevFt">Elevation — ft</label>
+            <input id="elevFt" type="number" step="1" value="0" />
+          </div>
+          <div class="col-4">
+            <label for="rh">Relative Humidity — % (optional)</label>
+            <input id="rh" type="number" step="1" min="0" max="100" value="0" />
+          </div>
+          <div class="col-4">
+            <label for="ambOverride">Ambient Pressure Override — psia (optional)</label>
+            <input id="ambOverride" type="number" step="0.01" placeholder="auto from elevation" />
+          </div>
+        </div>
+
+        <div id="vacInputs" class="row" style="margin-top:14px;">
+          <div class="col-4">
+            <label for="vacValue">Vacuum Level</label>
+            <input id="vacValue" type="number" step="0.01" value="7.4" />
+          </div>
+          <div class="col-4">
+            <label for="vacUnit">Vacuum Units</label>
+            <select id="vacUnit">
+              <option value="inHg">inHg (vac)</option>
+              <option value="inWC">inH₂O (vac)</option>
+              <option value="psia">psia (absolute suction)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="pressInputs" class="row" style="display:none; margin-top:14px;">
+          <div class="col-4">
+            <label for="pressValue">Pressure Level</label>
+            <input id="pressValue" type="number" step="0.01" value="5" />
+          </div>
+          <div class="col-4">
+            <label for="pressUnit">Pressure Units</label>
+            <select id="pressUnit">
+              <option value="psig">psig</option>
+              <option value="inWC">inH₂O</option>
+              <option value="kPa">kPa</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:18px; align-items:end;">
+          <div class="col-6">
+            <span class="pill">Standard: 14.696 psia, 68°F (528°R)</span>
+            <span class="pill">Humidity correction optional</span>
+          </div>
+          <div class="col-6" style="text-align:right;">
+            <button id="calc" class="mode active" style="width:auto; padding:10px 14px;">Calculate ACFM</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Results</h2>
+        <div class="row">
+          <div class="col-6">
+            <div class="muted">Computed ACFM</div>
+            <div id="acfmOut" class="result">—</div>
+            <div class="sub" id="noteOut"></div>
+          </div>
+          <div class="col-6">
+            <div class="muted">Intermediates</div>
+            <div class="help" id="intermediate"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Formulas</h2>
+        <div class="help">
+          <p><strong>Mass-flow equivalence with humidity correction</strong> (ideal gas with water vapor term):</p>
+          <pre style="white-space:pre-wrap; line-height:1.4; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; background:#0e1729; color:#cfe0ff; padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,.08);">
+ACFM = SCFM · (P_std / P_abs) · (T_act / T_std) · 1 / (1 − 0.378 · p_v / P_abs)
+
+where
+• P_std = 14.696 psia, T_std = 528 °R (68 °F)
+• P_abs = absolute process pressure at suction/discharge (psia)
+• T_act = actual absolute temperature (°R)
+• p_v = water vapor partial pressure (psia) = RH · p_ws(T)
+• p_ws(T) ≈ Buck saturation pressure (kPa) converted to psia
+          </pre>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>Tips: In <em>Vacuum Mode</em>, enter vacuum below ambient (e.g., 7.4 inHg). In <em>Pressure Mode</em>, enter gauge pressure above ambient (e.g., 5 psig or 120 inH₂O). You can override ambient pressure if you have a barometer reading.</div>
+    </footer>
+  </div>
+
+  <script>
+    // --- Constants ---
+    const P_STD = 14.696; // psia
+    const T_STD = 528.0;  // 68 F in Rankine
+    const INHG_TO_PSI = 0.491154;
+    const INWC_TO_PSI = 0.036091; // at 4°C reference
+    const KPA_TO_PSI = 0.1450377377;
+
+    // US Std Atmosphere approximation for ambient pressure vs elevation (ft)
+    function ambientPsiaFromElevation(ft) {
+      const h = Math.max(0, Number(ft) || 0);
+      // sea-level pressure in psia
+      const P0 = 14.696;
+      // Convert to meters for ISA formula if needed — but here we use an empirical psi/ft variant
+      // Using P = P0 * (1 - 6.8753e-6*h)^5.2559
+      return P0 * Math.pow(1 - 6.87535e-6 * h, 5.2559);
+    }
+
+    // Buck (1981/84) saturation vapor pressure over water (kPa) with T in °C
+    function saturation_kPa_Buck(Tc) {
+      return 0.61121 * Math.exp((18.678 - Tc/234.5) * (Tc / (257.14 + Tc))); // close across practical range
+    }
+
+    function toRankine(F) { return (Number(F) || 0) + 459.67; }
+
+    // Compute water vapor partial pressure in psia from T (F) and RH %
+    function pv_psia(F, RH) {
+      const Tc = (Number(F) || 0 - 32) * 5/9;
+      const rh = Math.max(0, Math.min(100, Number(RH) || 0)) / 100;
+      const pws_kPa = saturation_kPa_Buck(Tc);
+      return rh * pws_kPa * KPA_TO_PSI;
+    }
+
+    function val(id){ return (document.getElementById(id).value || '').trim(); }
+    function num(id){ const v = parseFloat(val(id)); return isFinite(v) ? v : 0; }
+    function setText(id, text){ document.getElementById(id).textContent = text; }
+
+    function showVac(){
+      document.getElementById('vacInputs').style.display = '';
+      document.getElementById('pressInputs').style.display = 'none';
+      document.getElementById('modeVac').classList.add('active');
+      document.getElementById('modePress').classList.remove('active');
+    }
+    function showPress(){
+      document.getElementById('vacInputs').style.display = 'none';
+      document.getElementById('pressInputs').style.display = '';
+      document.getElementById('modeVac').classList.remove('active');
+      document.getElementById('modePress').classList.add('active');
+    }
+
+    // Convert entered vacuum or pressure to absolute process pressure (psia)
+    function computePabs(mode, Pamb){
+      if(mode === 'vac'){
+        const valIn = num('vacValue');
+        const unit = val('vacUnit');
+        let deltaPsi;
+        if(unit === 'inHg') deltaPsi = valIn * INHG_TO_PSI;
+        else if(unit === 'inWC') deltaPsi = valIn * INWC_TO_PSI;
+        else if(unit === 'psia') return Math.max(0.5, valIn); // absolute directly (guard low)
+        else deltaPsi = 0;
+        return Math.max(0.5, Pamb - deltaPsi);
+      } else {
+        const valIn = num('pressValue');
+        const unit = val('pressUnit');
+        let addPsi;
+        if(unit === 'psig') addPsi = valIn;
+        else if(unit === 'inWC') addPsi = valIn * INWC_TO_PSI;
+        else if(unit === 'kPa') addPsi = valIn * KPA_TO_PSI;
+        else addPsi = 0;
+        return Math.max(0.5, Pamb + addPsi);
+      }
+    }
+
+    function calc(){
+      const scfm = Math.max(0, num('scfm'));
+      const tempF = num('tempF');
+      const elev = num('elevFt');
+      const rh = num('rh');
+
+      const Pamb = (val('ambOverride') ? Math.max(1, num('ambOverride')) : ambientPsiaFromElevation(elev));
+      const Tact = toRankine(tempF);
+      const pv = pv_psia(tempF, rh);
+
+      const mode = document.getElementById('modePress').classList.contains('active') ? 'press' : 'vac';
+      const Pabs = computePabs(mode, Pamb);
+
+      // ACFM = SCFM * (P_std/P_abs) * (T_act/T_std) * 1/(1 - 0.378*pv/P_abs)
+      const humidityFactor = 1 / (1 - 0.378 * (pv / Pabs));
+      const acfm = scfm * (P_STD / Pabs) * (Tact / T_STD) * humidityFactor;
+
+      setText('acfmOut', isFinite(acfm) ? acfm.toFixed(1) + ' ACFM' : '—');
+
+      const note = `Pamb ${Pamb.toFixed(2)} psia · Pabs ${Pabs.toFixed(2)} psia · RH ${Math.round(rh)}% → humidity factor ${(humidityFactor).toFixed(3)}`;
+      setText('noteOut', note);
+
+      const inter = [
+        `SCFM = ${scfm.toFixed(2)}`,
+        `Tact = ${Tact.toFixed(1)} °R (from ${tempF.toFixed(1)} °F)`,
+        `Elevation = ${elev.toFixed(0)} ft → Pamb ≈ ${Pamb.toFixed(2)} psia`,
+        `Water vapor partial pressure p_v ≈ ${pv.toFixed(3)} psia`,
+        `Standard: Pstd = ${P_STD} psia, Tstd = ${T_STD} °R`,
+      ].join("\n");
+      document.getElementById('intermediate').textContent = inter;
+    }
+
+    // Wire up UI
+    document.getElementById('modeVac').addEventListener('click', showVac);
+    document.getElementById('modePress').addEventListener('click', showPress);
+    document.getElementById('calc').addEventListener('click', calc);
+
+    // Recalculate on input changes
+    ['scfm','tempF','elevFt','rh','ambOverride','vacValue','vacUnit','pressValue','pressUnit']
+      .forEach(id => document.getElementById(id)?.addEventListener('input', () => calc()));
+
+    // Initial compute
+    calc();
+  </script>
+</body>
+</html>
